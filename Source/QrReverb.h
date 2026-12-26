@@ -4,7 +4,8 @@
 #include <vector>
 
 // QrReverb - digital room-simulator reverb in the style of the classic
-// Quantec QRS (sonic model only; no affiliation). Original implementation.
+// early room-simulation systems (sonic model only; no affiliation).
+// Original implementation.
 //
 // Structure:
 //   input -> one-pole bandwidth limit -> tapped early-reflection line
@@ -14,10 +15,10 @@
 //   Stereo outputs are sums of taps on the tank delays plus the stereo
 //   early reflections.
 //
-// QRS traits implemented here:
+// Traits of the modelled style implemented here:
 //   - NO modulation anywhere: no LFO, no modulated delay reads. The tail
 //     does not move, so it adds no pitch colour (the opposite philosophy
-//     to Retro Verb 224's chorusing tank).
+//     to ReviVerb 224's chorusing tank).
 //   - Room Size is a main control: the early-reflection spacing and the
 //     effective tank decay scale with the cube root of the room volume
 //     (factor 1.0 at the 1,000 m3 default).

@@ -110,7 +110,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout RetroVerbQrAudioProcessor::c
         juce::ParameterID { freezeParameterID, 1 }, "Freeze", false));
     layout.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { presetParameterID, 1 }, "Preset",
-        juce::StringArray { "Init", "Natural Vocal", "Piano Room", "Large Hall", "Frozen Space" }, 0));
+        juce::StringArray { "Init", "Natural Vocal", "Piano Room", "Large Hall", "Frozen Space",
+                            "Small Vocal Booth", "Drum Room", "Acoustic Guitar", "Strings Hall",
+                            "Cathedral", "Dark Ambient", "Bright Air",
+                            "Living Room", "Wardrobe", "Oil Tank", "Cave", "Railway Station",
+                            "Swimming Pool", "Backyard", "Basilica" }, 0));
     return layout;
 }
 
@@ -120,11 +124,126 @@ void RetroVerbQrAudioProcessor::setParameterValue (const char* parameterID, floa
         param->setValueNotifyingHost (param->convertTo0to1 (plainValue));
 }
 
+//==============================================================================
+// Parameter snapshots (user presets + A/B)
+
+namespace
+{
+// Every parameter except the factory preset selector. Freeze and
+// Bypass are included on purpose: Freeze is a sound-defining state
+// (a held tail is part of the saved sound), so user presets and A/B
+// slots store and restore it - unlike the factory "Frozen Space"
+// preset, which deliberately does not latch Freeze.
+const char* const snapshotParameterIDs[] = {
+    RetroVerbQrAudioProcessor::bypassParameterID,
+    RetroVerbQrAudioProcessor::programParameterID,
+    RetroVerbQrAudioProcessor::roomSizeParameterID,
+    RetroVerbQrAudioProcessor::decayParameterID,
+    RetroVerbQrAudioProcessor::preDelayParameterID,
+    RetroVerbQrAudioProcessor::bassDecayParameterID,
+    RetroVerbQrAudioProcessor::dampingParameterID,
+    RetroVerbQrAudioProcessor::densityParameterID,
+    RetroVerbQrAudioProcessor::lowCutParameterID,
+    RetroVerbQrAudioProcessor::highCutParameterID,
+    RetroVerbQrAudioProcessor::widthParameterID,
+    RetroVerbQrAudioProcessor::mixParameterID,
+    RetroVerbQrAudioProcessor::outputParameterID,
+    RetroVerbQrAudioProcessor::freezeParameterID,
+};
+} // namespace
+
+rvqr::ParameterSnapshot RetroVerbQrAudioProcessor::captureParameterSnapshot()
+{
+    rvqr::ParameterSnapshot snapshot;
+    snapshot.initialised = true;
+    for (auto* id : snapshotParameterIDs)
+        if (auto* raw = apvts.getRawParameterValue (id))
+            snapshot.values[id] = raw->load();
+    return snapshot;
+}
+
+void RetroVerbQrAudioProcessor::applyParameterSnapshot (const rvqr::ParameterSnapshot& snapshot)
+{
+    if (! snapshot.initialised)
+        return;
+    for (auto* id : snapshotParameterIDs)
+    {
+        const auto it = snapshot.values.find (id);
+        if (it != snapshot.values.end())
+            setParameterValue (id, it->second);
+    }
+}
+
+//==============================================================================
+// A/B comparison
+
+void RetroVerbQrAudioProcessor::setActiveABSlot (int slot)
+{
+    slot = juce::jlimit (0, 1, slot);
+    if (slot == activeABSlot)
+        return;
+
+    // Auto-keep: the edits made while this slot was active are
+    // captured into the outgoing slot before switching.
+    auto current = captureParameterSnapshot();
+    (activeABSlot == 0 ? abSlotA : abSlotB) = current;
+    activeABSlot = slot;
+
+    auto& incoming = (slot == 0 ? abSlotA : abSlotB);
+    if (! incoming.initialised)
+        incoming = current; // first visit: B starts as a copy of A
+    else
+        applyParameterSnapshot (incoming);
+}
+
+void RetroVerbQrAudioProcessor::copyABSlotAToB()
+{
+    // Copying is a slot-only operation: it never applies a snapshot,
+    // switches the active slot, or changes the live parameters. If A
+    // is active, its stored snapshot is first refreshed from the live
+    // settings (the same capture used when switching away from A).
+    // The same refresh also seeds A when neither slot has been used
+    // yet, so B always ends up holding what A currently shows.
+    if (activeABSlot == 0 || ! abSlotA.initialised)
+        abSlotA = captureParameterSnapshot();
+
+    abSlotB = abSlotA;
+}
+
+//==============================================================================
+// User presets (file IO on the message thread; see ParameterSnapshot.h)
+
+bool RetroVerbQrAudioProcessor::saveUserPreset (const juce::String& name)
+{
+    return rvqr::saveUserPreset (name, captureParameterSnapshot());
+}
+
+bool RetroVerbQrAudioProcessor::loadUserPreset (const juce::String& name)
+{
+    rvqr::ParameterSnapshot snapshot;
+    if (! rvqr::loadUserPreset (name, snapshot))
+        return false;
+    applyParameterSnapshot (snapshot);
+    return true;
+}
+
 void RetroVerbQrAudioProcessor::applyPresetIfChanged()
 {
     const int preset = (int) presetParameter->load();
-    if (lastPreset < 0) { lastPreset = preset; return; }
-    if (preset == lastPreset) return;
+    if (lastPreset < 0)
+    {
+        lastPreset = preset;
+        pendingPresetReapply.exchange (-1);
+        return;
+    }
+    // An explicit re-apply request for the current preset (the
+    // editor's menu re-selection) applies it even though the
+    // preset parameter value itself did not change. A request
+    // for any other index is stale (the parameter moved on) and
+    // is dropped; the normal change path below handles that
+    // case, so a preset is still applied exactly once per change.
+    const bool reapply = pendingPresetReapply.exchange (-1) == preset;
+    if (preset == lastPreset && ! reapply) return;
     lastPreset = preset;
     switch (preset)
     {
@@ -164,6 +283,117 @@ void RetroVerbQrAudioProcessor::applyPresetIfChanged()
             setParameterValue (programParameterID, (float) QrReverb::Space);
             setParameterValue (decayParameterID, 12.0f);
             break;
+        case 5: // Small Vocal Booth (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::SmallRoom);
+            setParameterValue (roomSizeParameterID, 80.0f);
+            setParameterValue (decayParameterID, 0.8f);
+            setParameterValue (preDelayParameterID, 0.0f);
+            setParameterValue (densityParameterID, 90.0f);
+            break;
+        case 6: // Drum Room (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::Room);
+            setParameterValue (roomSizeParameterID, 300.0f);
+            setParameterValue (decayParameterID, 1.1f);
+            setParameterValue (bassDecayParameterID, 0.8f);
+            setParameterValue (dampingParameterID, 7000.0f);
+            break;
+        case 7: // Acoustic Guitar (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::Room);
+            setParameterValue (roomSizeParameterID, 800.0f);
+            setParameterValue (decayParameterID, 1.8f);
+            setParameterValue (preDelayParameterID, 20.0f);
+            break;
+        case 8: // Strings Hall (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::Hall);
+            setParameterValue (roomSizeParameterID, 8000.0f);
+            setParameterValue (decayParameterID, 4.5f);
+            setParameterValue (bassDecayParameterID, 1.2f);
+            setParameterValue (densityParameterID, 95.0f);
+            break;
+        case 9: // Cathedral (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::Hall);
+            setParameterValue (roomSizeParameterID, 20000.0f);
+            setParameterValue (decayParameterID, 9.0f);
+            setParameterValue (preDelayParameterID, 40.0f);
+            setParameterValue (bassDecayParameterID, 1.5f);
+            break;
+        case 10: // Dark Ambient (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::Space);
+            setParameterValue (roomSizeParameterID, 15000.0f);
+            setParameterValue (decayParameterID, 15.0f);
+            setParameterValue (dampingParameterID, 4000.0f);
+            setParameterValue (highCutParameterID, 8000.0f);
+            break;
+        case 11: // Bright Air (added v1.1, pending build)
+            setParameterValue (programParameterID, (float) QrReverb::SmallRoom);
+            setParameterValue (roomSizeParameterID, 150.0f);
+            setParameterValue (decayParameterID, 1.2f);
+            setParameterValue (dampingParameterID, 14000.0f);
+            setParameterValue (highCutParameterID, 18000.0f);
+            setParameterValue (densityParameterID, 70.0f);
+            break;
+        // Space-type presets inspired by the real-space factory
+        // concept of the modelled family (real and playful spaces).
+        // Names are generic space words and all values are original
+        // to this project (added v1.1).
+        case 12: // Living Room
+            setParameterValue (programParameterID, (float) QrReverb::SmallRoom);
+            setParameterValue (roomSizeParameterID, 50.0f);
+            setParameterValue (decayParameterID, 0.6f);
+            setParameterValue (dampingParameterID, 6000.0f);
+            break;
+        case 13: // Wardrobe: tiny and soft (clothes absorb the highs)
+            setParameterValue (programParameterID, (float) QrReverb::SmallRoom);
+            setParameterValue (roomSizeParameterID, 30.0f);
+            setParameterValue (decayParameterID, 0.4f);
+            setParameterValue (dampingParameterID, 3000.0f);
+            setParameterValue (densityParameterID, 90.0f);
+            break;
+        case 14: // Oil Tank: tiny but hard and bright, so the tail rings long
+            setParameterValue (programParameterID, (float) QrReverb::SmallRoom);
+            setParameterValue (roomSizeParameterID, 35.0f);
+            setParameterValue (decayParameterID, 2.2f);
+            setParameterValue (dampingParameterID, 15000.0f);
+            setParameterValue (highCutParameterID, 18000.0f);
+            setParameterValue (densityParameterID, 100.0f);
+            break;
+        case 15: // Cave: dark, heavy low end, dense
+            setParameterValue (programParameterID, (float) QrReverb::Space);
+            setParameterValue (roomSizeParameterID, 5000.0f);
+            setParameterValue (decayParameterID, 7.0f);
+            setParameterValue (bassDecayParameterID, 1.6f);
+            setParameterValue (dampingParameterID, 5000.0f);
+            setParameterValue (densityParameterID, 95.0f);
+            break;
+        case 16: // Railway Station: large hard hall, sparse early spacing
+            setParameterValue (programParameterID, (float) QrReverb::Hall);
+            setParameterValue (roomSizeParameterID, 12000.0f);
+            setParameterValue (decayParameterID, 5.5f);
+            setParameterValue (preDelayParameterID, 30.0f);
+            setParameterValue (densityParameterID, 80.0f);
+            break;
+        case 17: // Swimming Pool: bright tiled hall
+            setParameterValue (programParameterID, (float) QrReverb::Hall);
+            setParameterValue (roomSizeParameterID, 6000.0f);
+            setParameterValue (decayParameterID, 3.5f);
+            setParameterValue (dampingParameterID, 12000.0f);
+            setParameterValue (highCutParameterID, 17000.0f);
+            setParameterValue (densityParameterID, 90.0f);
+            break;
+        case 18: // Backyard: open air - short, sparse, duller
+            setParameterValue (programParameterID, (float) QrReverb::Room);
+            setParameterValue (roomSizeParameterID, 200.0f);
+            setParameterValue (decayParameterID, 0.9f);
+            setParameterValue (densityParameterID, 50.0f);
+            setParameterValue (highCutParameterID, 10000.0f);
+            break;
+        case 19: // Basilica: the largest space, longest tail
+            setParameterValue (programParameterID, (float) QrReverb::Space);
+            setParameterValue (roomSizeParameterID, 30000.0f);
+            setParameterValue (decayParameterID, 14.0f);
+            setParameterValue (preDelayParameterID, 60.0f);
+            setParameterValue (bassDecayParameterID, 1.4f);
+            break;
         default:
             break;
     }
@@ -198,19 +428,31 @@ void RetroVerbQrAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
         f->reset();
     }
 
-    smoothedPreDelayMs.reset (sampleRate, 0.03);
-    smoothedRoomSize.reset (sampleRate, 0.05);
-    smoothedDecay.reset (sampleRate, 0.05);
-    smoothedBassDecay.reset (sampleRate, 0.05);
-    smoothedDamping.reset (sampleRate, 0.05);
-    smoothedDensity.reset (sampleRate, 0.05);
-    smoothedLowCut.reset (sampleRate, 0.03);
-    smoothedHighCut.reset (sampleRate, 0.03);
-    smoothedWidth.reset (sampleRate, 0.02);
+    // v1.1 fix: DSP parameter smoothing lengthened (50 ms, 30 ms for
+    // the cuts) -> 120 ms, so fast knob moves no longer step the
+    // feedback coefficients and smear the tail. Mix / Output / Bypass
+    // keep their short gain smoothing (20 / 20 / 40 ms).
+    smoothedRoomSize.reset (sampleRate, 0.12);
+    smoothedDecay.reset (sampleRate, 0.12);
+    smoothedBassDecay.reset (sampleRate, 0.12);
+    smoothedDamping.reset (sampleRate, 0.12);
+    smoothedDensity.reset (sampleRate, 0.12);
+    smoothedLowCut.reset (sampleRate, 0.12);
+    smoothedHighCut.reset (sampleRate, 0.12);
+    smoothedWidth.reset (sampleRate, 0.12);
     smoothedMix.reset (sampleRate, 0.02);
     smoothedOutputGain.reset (sampleRate, 0.02);
     smoothedBypassGain.reset (sampleRate, 0.04);
-    smoothedPreDelayMs.setCurrentAndTargetValue (preDelayParameter->load());
+    // Pre-Delay: no time smoothing any more; the dual-tap crossfade
+    // state starts parked on the current value.
+    preDelayActiveMs = preDelayFadeFromMs = preDelayFadeToMs = preDelayParameter->load();
+    preDelayFading = false;
+    preDelayFadePos = 0;
+    preDelayLine.setDelay ((float) (preDelayActiveMs / 1000.0 * sampleRate));
+    // Program wet fade starts idle on the current program.
+    dspProgram = pendingProgram = (int) programParameter->load();
+    wetFadePhase = 0;
+    wetFadeGain = 1.0f;
     smoothedRoomSize.setCurrentAndTargetValue (roomSizeParameter->load());
     smoothedDecay.setCurrentAndTargetValue (decayParameter->load());
     smoothedBassDecay.setCurrentAndTargetValue (bassDecayParameter->load());
@@ -222,7 +464,7 @@ void RetroVerbQrAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     smoothedMix.setCurrentAndTargetValue (mixParameter->load() / 100.0f);
     smoothedOutputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outputParameter->load()));
     smoothedBypassGain.setCurrentAndTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
-    reverb.updateParameters ((int) programParameter->load(), roomSizeParameter->load(),
+    reverb.updateParameters (dspProgram, roomSizeParameter->load(),
                              decayParameter->load(), dampingParameter->load(),
                              bassDecayParameter->load(), densityParameter->load());
     reverb.setFreeze (freezeParameter->load() > 0.5f);
@@ -276,13 +518,59 @@ void RetroVerbQrAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     smoothedDensity.skip (numSamples);
     smoothedLowCut.skip (numSamples);
     smoothedHighCut.skip (numSamples);
-    reverb.updateParameters ((int) programParameter->load(),
+    reverb.updateParameters (dspProgram,
                              smoothedRoomSize.getCurrentValue(),
                              smoothedDecay.getCurrentValue(),
                              smoothedDamping.getCurrentValue(),
                              smoothedBassDecay.getCurrentValue(),
                              smoothedDensity.getCurrentValue());
     reverb.setFreeze (freezeParameter->load() > 0.5f);
+
+    // Program change -> wet fade (v1.1 fix): dip the wet signal,
+    // switch the tank tuning at the bottom, fade back in. If the
+    // user flips back to the loaded program mid-fade-out, just fade
+    // back in without switching.
+    {
+        const int targetProgram = (int) programParameter->load();
+        if (wetFadePhase == 0 && targetProgram != dspProgram)
+        {
+            pendingProgram = targetProgram;
+            wetFadePhase = 1;
+            wetFadePos = 0;
+            wetFadeLength = juce::jmax (1, (int) (0.05 * currentSampleRate));
+        }
+        else if (wetFadePhase == 1 && targetProgram == dspProgram)
+        {
+            wetFadePhase = 2;
+            wetFadePos = wetFadeLength - wetFadePos; // symmetric return
+        }
+        else if (wetFadePhase != 0)
+        {
+            pendingProgram = targetProgram;
+        }
+    }
+
+    // Pre-Delay target (v1.1 fix): start / retarget the dual-tap
+    // crossfade when the target moves by more than ~1.5 ms. The tap
+    // positions themselves never glide.
+    {
+        const float targetMs = preDelayParameter->load();
+        if (! preDelayFading && std::abs (targetMs - preDelayActiveMs) > 1.5f)
+        {
+            preDelayFadeFromMs = preDelayActiveMs;
+            preDelayFadeToMs = targetMs;
+            preDelayFadePos = 0;
+            preDelayFadeLength = juce::jmax (1, (int) (0.09 * currentSampleRate));
+            preDelayFading = true;
+        }
+        else if (preDelayFading && std::abs (targetMs - preDelayFadeToMs) > 0.01f)
+        {
+            const float alpha = (float) preDelayFadePos / (float) preDelayFadeLength;
+            preDelayFadeFromMs = preDelayFadeFromMs + (preDelayFadeToMs - preDelayFadeFromMs) * alpha;
+            preDelayFadeToMs = targetMs;
+            preDelayFadePos = 0;
+        }
+    }
     const float lowCutHz  = smoothedLowCut.getCurrentValue();
     const float highCutHz = smoothedHighCut.getCurrentValue();
     lowCutFilterL.setCutoffFrequency (lowCutHz);
@@ -290,7 +578,6 @@ void RetroVerbQrAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     highCutFilterL.setCutoffFrequency (highCutHz);
     highCutFilterR.setCutoffFrequency (highCutHz);
 
-    smoothedPreDelayMs.setTargetValue (preDelayParameter->load());
     smoothedWidth.setTargetValue (widthParameter->load() / 100.0f);
     smoothedMix.setTargetValue (mixParameter->load() / 100.0f);
     smoothedOutputGain.setTargetValue (juce::Decibels::decibelsToGain (outputParameter->load()));
@@ -301,9 +588,12 @@ void RetroVerbQrAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     float* outL = buffer.getWritePointer (0);
     float* outR = buffer.getWritePointer (1);
 
+    const float preDelayFromSamples = (float) (preDelayFadeFromMs / 1000.0 * currentSampleRate);
+    const float preDelayToSamples = (float) (preDelayFadeToMs / 1000.0 * currentSampleRate);
+    const float preDelayActiveSamples = (float) (preDelayActiveMs / 1000.0 * currentSampleRate);
+
     for (int n = 0; n < numSamples; ++n)
     {
-        const float preDelaySamples = (float) (smoothedPreDelayMs.getNextValue() / 1000.0 * currentSampleRate);
         const float width = smoothedWidth.getNextValue();
         const float mix = smoothedMix.getNextValue();
         const float outGain = smoothedOutputGain.getNextValue();
@@ -317,11 +607,57 @@ void RetroVerbQrAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         const float filteredR = lowCutFilterR.processSample (0, dryR);
         const float tankIn = (filteredL + filteredR) * 0.5f;
         preDelayLine.pushSample (0, tankIn);
-        preDelayLine.setDelay (preDelaySamples);
-        const float delayed = preDelayLine.popSample (0);
+        float delayed = 0.0f;
+        if (preDelayFading)
+        {
+            const float alpha = (float) preDelayFadePos / (float) preDelayFadeLength;
+            const float oldTap = preDelayLine.popSample (0, preDelayFromSamples, false);
+            const float newTap = preDelayLine.popSample (0, preDelayToSamples, true);
+            delayed = oldTap * (1.0f - alpha) + newTap * alpha;
+            if (++preDelayFadePos >= preDelayFadeLength)
+            {
+                preDelayFading = false;
+                preDelayActiveMs = preDelayFadeToMs;
+            }
+        }
+        else
+        {
+            delayed = preDelayLine.popSample (0, preDelayActiveSamples, true);
+        }
+
+        // Wet fade for program changes: advance the dip / return and
+        // switch the tank tuning at the bottom of the dip.
+        if (wetFadePhase == 1)
+        {
+            wetFadeGain = 1.0f - (float) (++wetFadePos) / (float) wetFadeLength;
+            if (wetFadePos >= wetFadeLength)
+            {
+                wetFadeGain = 0.0f;
+                dspProgram = pendingProgram;
+                reverb.updateParameters (dspProgram,
+                                         smoothedRoomSize.getCurrentValue(),
+                                         smoothedDecay.getCurrentValue(),
+                                         smoothedDamping.getCurrentValue(),
+                                         smoothedBassDecay.getCurrentValue(),
+                                         smoothedDensity.getCurrentValue());
+                wetFadePhase = 2;
+                wetFadePos = 0;
+            }
+        }
+        else if (wetFadePhase == 2)
+        {
+            wetFadeGain = (float) (++wetFadePos) / (float) wetFadeLength;
+            if (wetFadePos >= wetFadeLength)
+            {
+                wetFadeGain = 1.0f;
+                wetFadePhase = 0;
+            }
+        }
 
         float wetL = 0.0f, wetR = 0.0f;
         reverb.process (delayed, wetL, wetR);
+        wetL *= wetFadeGain;
+        wetR *= wetFadeGain;
         wetL = highCutFilterL.processSample (0, wetL);
         wetR = highCutFilterR.processSample (0, wetR);
 
@@ -345,6 +681,15 @@ void RetroVerbQrAudioProcessor::getStateInformation (juce::MemoryBlock& destData
 {
     if (auto state = apvts.copyState(); state.isValid())
     {
+        // A/B slots ride along as a child tree of the APVTS state so
+        // they survive DAW save / reopen. v1.0.0 states simply never
+        // wrote this child (see setStateInformation).
+        juce::ValueTree abState ("ABState");
+        abState.setProperty ("activeSlot", activeABSlot, nullptr);
+        abState.setProperty ("slotA", rvqr::snapshotToJSONString (abSlotA), nullptr);
+        abState.setProperty ("slotB", rvqr::snapshotToJSONString (abSlotB), nullptr);
+        state.addChild (abState, -1, nullptr);
+
         std::unique_ptr<juce::XmlElement> xml (state.createXml());
         copyXmlToBinary (*xml, destData);
     }
@@ -354,7 +699,20 @@ void RetroVerbQrAudioProcessor::setStateInformation (const void* data, int sizeI
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
     {
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        auto tree = juce::ValueTree::fromXml (*xml);
+        // Read the A/B child (if any) before handing the tree to the
+        // APVTS. Missing child = v1.0.0 state: slots stay empty.
+        auto abChild = tree.getChildWithName ("ABState");
+        abSlotA = {};
+        abSlotB = {};
+        activeABSlot = 0;
+        if (abChild.isValid())
+        {
+            abSlotA = rvqr::snapshotFromJSONString (abChild.getProperty ("slotA", "").toString());
+            abSlotB = rvqr::snapshotFromJSONString (abChild.getProperty ("slotB", "").toString());
+            activeABSlot = juce::jlimit (0, 1, (int) abChild.getProperty ("activeSlot", 0));
+        }
+        apvts.replaceState (tree);
         lastPreset = -1;
     }
 }
