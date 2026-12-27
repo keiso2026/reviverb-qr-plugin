@@ -1,4 +1,4 @@
-# ReviVerb QR - Specification v1.1
+# ReviVerb QR - Specification v1.2
 
 Status: v1.0 confirmed by user on 2026-12-02 ("recommended plan",
 with the product name shortened at the user's request so it does
@@ -10,10 +10,13 @@ names), so this product is now "ReviVerb QR" (version stays 1.1.0;
 plugin code, bundle ID and state format unchanged). On 2026-12-26
 the user instructed the v1.1.0 Mac build; the source was prepared
 that day (preset re-selection fix, public-text cleanup, artifact
-rename - see PROGRESS.md) and the GitHub upload / repository
-rename / Mac build follow as the next step.
+rename - see PROGRESS.md), uploaded, and built successfully
+(Run #10). On 2026-12-27 the user approved the v1.2.0 GUI
+redesign (mockup A2: amber accent, signal-flow knob order);
+implemented in source only, GitHub upload / Mac build pending a
+separate instruction.
 Date: 2026-12-02 (v1.1 additions 2026-12-03, build preparation
-2026-12-26)
+2026-12-26, v1.2 GUI 2026-12-27)
 
 ## 1. Basic Information
 - Name: ReviVerb QR
@@ -151,15 +154,27 @@ original to this project:
 Total presets: 20 (Init + 19).
 
 ## 7. GUI
-- Title: "ReviVerb QR" only (no developer name, no modelled-hardware names)
-- Layout (series-consistent with ReviVerb 224 / RM): Program selector
-  and a large Decay knob on the upper row, with a large Room Size knob
-  beside it; Bass Decay / Damping / Density / Pre-Delay on the lower
-  row; Mix / Output / Width and ON/OFF on the right; a prominent
-  Freeze button with an indicator
-- Version label: small, bottom-right, from the project version definition
-- Size (proposed): about 680 x 380 px (same as ReviVerb 224 / RM).
-  Verify before delivery that no knob row or label overflows the window.
+- Title: "REVIVERB QR" only (no developer name, no modelled-hardware
+  names), letter-spaced uppercase.
+- Design (v1.2.0, approved mockup A2 2026-12-27): same design
+  language as ReviVerb 480 / 224 - dark charcoal panel, corner
+  screws, LCD-style PROGRAM / PRESET fields (plain button + own
+  PopupMenu; preset re-selection re-applies, user presets stay
+  integrated in the preset menu with save/delete), A / > / B
+  buttons (copy ">" 28 px), red LED ON, uppercase labels, amber
+  accent #FFB84D (480 green, 224 blue, QR amber). FREEZE is an
+  amber-lamp button in the header row left of A/>/B (lit when on,
+  dim when off); the LCD fields are narrower than 224's to fit it.
+- Knob order follows the signal flow: top row (5 large, value in an
+  LCD box below) PRE-DELAY / DECAY / ROOM SIZE / DENSITY / WIDTH;
+  bottom row (6 smaller, value text below) BASS DECAY / DAMPING /
+  LOW CUT / HIGH CUT / MIX / OUTPUT (Mix/Output bottom-right,
+  series rule).
+- Version label: small, bottom-right, from the project version
+  definition.
+- Size: 720 x 420 px (same as ReviVerb 480 / 224). DSP, parameter
+  IDs and state format unchanged from v1.1.0; existing DAW projects
+  and user presets load unchanged.
 
 ## 8. Confirmed decisions (2026-12-02)
 1. Name is ReviVerb QR, code RVQR. History: the user first shortened

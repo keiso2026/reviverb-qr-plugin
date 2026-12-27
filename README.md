@@ -163,11 +163,11 @@ done
 .
 ├── CMakeLists.txt            ビルド設定（JUCE 8.0.10 を自動取得、最低macOS 10.13）
 ├── LICENSE                   AGPL-3.0 全文
-├── SPEC.md                   確定仕様書 v1.1
+├── SPEC.md                   確定仕様書 v1.2
 ├── Source/
 │   ├── QrReverb.h              リバーブ本体（DSP：無変調タンク＋初期反射＋Freeze）
 │   ├── PluginProcessor.h/.cpp  パラメーター／プリセット／入出力処理
-│   └── PluginEditor.h/.cpp     画面（ロータリー11個＋Programコンボ＋Presetメニュー＋Freeze/ON＋バージョン表示）
+│   └── PluginEditor.h/.cpp     画面（720×420、アンバーLCD表示＋ロータリー11個＋Program/Presetメニュー＋FREEZE/ON＋バージョン表示）
 ├── Test/
 │   └── TestMain.cpp            DSPサニティテスト（任意ビルド、製品には含まれません）
 └── .github/workflows/
@@ -175,6 +175,13 @@ done
 ```
 
 ## 修正履歴
+
+### v1.2.0（2026-12-27 ソースのみ・未ビルド）
+
+- 画面デザインを変更しました（720×420、暗いパネル＋アンバーのLCD風Program／Preset表示＋値アーク付きノブ。ReviVerb 480／224と共通のデザイン言語で、QRはアンバーです）
+- ノブ配置を信号の流れ順にしました。上段は Pre-Delay → Decay → Room Size → Density → Width、下段は Bass Decay → Damping → Low Cut → High Cut → Mix → Output です（Mix／Outputは右下）
+- FREEZE は上段右、A／>／B の左にアンバーランプ付きボタンとして置きました（ONで点灯）
+- 音・パラメーター・保存形式は変更していません。既存のDAWプロジェクトやユーザープリセットはそのまま読み込めます
 
 ### v1.1.0（2026-12-26 ビルド準備）
 

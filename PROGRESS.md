@@ -467,3 +467,60 @@
     Source/PluginProcessor.cpp, Source/PluginEditor.h,
     Source/PluginEditor.cpp, Source/ParameterSnapshot.h,
     Test/TestMain.cpp, .github/workflows/build-mac.yml.
+- 2026-12-26: v1.1.0 GitHub upload / Mac build completed.
+  - Repository renamed retro-verb-qr-plugin -> reviverb-qr-plugin
+    (old URL redirects). 12 files uploaded via the signed-in
+    browser (11 changed + Source/ParameterSnapshot.h, which was
+    new in v1.1.0 and not yet in the repo - its omission failed
+    Run #9 at CMake configure; adding it fixed the build).
+  - Actions Run #10: SUCCESS (macos-15-intel, 9m 19s):
+    https://github.com/keiso2026/reviverb-qr-plugin/actions/runs/51880897887
+  - Artifact ReviVerbQR-macOS, 12.6 MB; downloaded and verified
+    locally: contains ReviVerb QR.vst3 and ReviVerb QR.component.
+  - vtool minos (values actually printed): VST3 / AU / Standalone
+    all Intel 10.13 / Apple Silicon 11.0 - verified.
+  - DAW check of v1.1.0 by user: not yet.
+  - This entry was appended locally after the build; the GitHub
+    copy of PROGRESS.md catches up at the next upload.
+- 2026-12-27: v1.2.0 GUI redesign (user approved mockup A2 today:
+  amber accent, signal-flow knob order). SOURCE ONLY - GitHub
+  upload / Mac build pending a separate instruction. The local
+  v1.1.0 build-result entry above still catches up on GitHub at
+  the next upload, together with this entry.
+  - Editor ported from ReviVerb 224 v1.3.0 (itself from 480):
+    720x420 dark panel, corner screws, amber (#FFB84D) LCD-style
+    PROGRAM / PRESET fields (plain button + own PopupMenu; preset
+    re-selection and the integrated user-preset menu with
+    save/delete submenu unchanged from v1.1.0, same menu ids),
+    A / > / B (copy ">" 28 px), red LED ON, uppercase labels,
+    same fonts as 480/224, version label bottom-right.
+  - FREEZE is now an amber-lamp button in the header row left of
+    A/>/B (lit when on, dim when off); PROGRAM (200 px) and
+    PRESET (180 px) LCD fields are narrower than 224's to fit it,
+    long preset names shrink to fit.
+  - Knob order (signal flow): top PRE-DELAY / DECAY / ROOM SIZE /
+    DENSITY / WIDTH (large, LCD value boxes), bottom BASS DECAY /
+    DAMPING / LOW CUT / HIGH CUT / MIX / OUTPUT (MIX/OUTPUT
+    bottom-right). Value formats unchanged (Room Size "1000 m3").
+  - Version bumped 1.1.0 -> 1.2.0 (CMake project, test and capture
+    targets). DSP, parameter IDs, state format, plugin/manufacturer
+    codes, bundle ID unchanged; existing DAW projects and user
+    presets load unchanged.
+  - Local Linux verification: build succeeded (VST3/Standalone/
+    test/capture, existing build dir, shared JUCE, -j2). Tests:
+    all 48 checks passed (41 existing with unchanged thresholds
+    and identical measured values - tails 1.33/2.23 s, Room Size
+    1.83/3.08 s, Freeze hold 0.00012->0.00008, released 0.000000,
+    440.0 Hz both windows, bypass 1.000/0.03 s - plus 7 new
+    editor-sequence checks: program menu opens / selecting a
+    program applies it / opens again / dismiss changes nothing,
+    FREEZE button found / click switches Freeze on / click
+    switches it off). Preset-menu and A/B editor sequences still
+    pass as before.
+  - UI capture re-rendered (old file deleted first; new hash,
+    1440x840) and eyeballed against mockup A2: title REVIVERB QR,
+    PROGRAM ROOM / PRESET INIT amber LCDs, FREEZE lamp button
+    left of A/>/B, red ON LED, knob order as approved, MIX/OUTPUT
+    bottom-right, v1.2.0 bottom-right, no overflow/overlap/
+    clipped labels (FREEZE caption initially touched the button
+    edge; font/tracking reduced and re-captured).

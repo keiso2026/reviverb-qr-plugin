@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 # This must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 
-project(RetroVerbQR VERSION 1.1.0)
+project(RetroVerbQR VERSION 1.2.0)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -52,7 +52,7 @@ target_link_libraries(RetroVerbQR
 # the GitHub workflow does not enable it).
 option(RETRO_VERB_QR_BUILD_TESTS "Build the ReviVerb QR DSP test harness" OFF)
 if(RETRO_VERB_QR_BUILD_TESTS)
-    juce_add_console_app(RetroVerbQRTest PRODUCT_NAME "RetroVerbQRTest" VERSION 1.1.0)
+    juce_add_console_app(RetroVerbQRTest PRODUCT_NAME "RetroVerbQRTest" VERSION 1.2.0)
     juce_generate_juce_header(RetroVerbQRTest)
     target_sources(RetroVerbQRTest PRIVATE
         Test/TestMain.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
@@ -65,7 +65,7 @@ if(RETRO_VERB_QR_BUILD_TESTS)
         JucePlugin_Manufacturer="keiso"
         JucePlugin_ManufacturerCode=0x4b656973
         JucePlugin_PluginCode=0x52565152
-        JucePlugin_VersionString="1.1.0")
+        JucePlugin_VersionString="1.2.0")
     target_link_libraries(RetroVerbQRTest
         PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
@@ -78,9 +78,9 @@ endif()
 # labels (standing rule, 2026-12-07).
 option(RETRO_VERB_QR_BUILD_CAPTURE "Build the UI capture tool" OFF)
 if(RETRO_VERB_QR_BUILD_CAPTURE)
-    juce_add_console_app(RetroVerbQRCapture PRODUCT_NAME "RetroVerbQRCapture" VERSION 1.1.0)
+    juce_add_console_app(RetroVerbQRCapture PRODUCT_NAME "RetroVerbQRCapture" VERSION 1.2.0)
     juce_generate_juce_header(RetroVerbQRCapture)
     target_sources(RetroVerbQRCapture PRIVATE Tools/CaptureMain.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
-    target_compile_definitions(RetroVerbQRCapture PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ReviVerb QR" JucePlugin_Desc="Digital room-simulator reverb" JucePlugin_Manufacturer="keiso" JucePlugin_ManufacturerCode=0x4b656973 JucePlugin_PluginCode=0x52565152 JucePlugin_VersionString="1.1.0")
+    target_compile_definitions(RetroVerbQRCapture PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ReviVerb QR" JucePlugin_Desc="Digital room-simulator reverb" JucePlugin_Manufacturer="keiso" JucePlugin_ManufacturerCode=0x4b656973 JucePlugin_PluginCode=0x52565152 JucePlugin_VersionString="1.2.0")
     target_link_libraries(RetroVerbQRCapture PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
